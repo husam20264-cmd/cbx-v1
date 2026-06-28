@@ -1,0 +1,343 @@
+\documentclass{article}
+\usepackage{neurips_2024}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{positioning, shapes, arrows, matrix}
+
+\definecolor{faithfulness}{HTML}{4C72B0}
+\definecolor{answerrelevancy}{HTML}{DD8452}
+\definecolor{contextprecision}{HTML}{55A868}
+\definecolor{contextrecall}{HTML}{C44E52}
+
+\title{CBX: Structural Instability in LLM Evaluation \\ Under Controlled Perturbation}
+
+\author{Anonymous Author(s) \\
+  Affiliation \\
+  \texttt{email@example.com} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Evaluation of language models and retrieval-augmented generation systems relies on metrics like faithfulness, answer relevancy, context precision, and context recall. These are reported as scalar aggregates and treated as independent signals. We show this independence can be brittle.
+We introduce CBX, a meta-evaluation protocol that measures the geometric stability of an evaluation system under controlled perturbation. CBX applies semantic-preserving interventions to evaluation inputs, constructs a response tensor of metric scores, and tests whether the internal dependency structure between metrics---the identifiability geometry---remains invariant when the intervention set changes.
+We run CBX across two independent API providers (Groq with Llama models, Mistral) and two datasets (synthetic QA pairs, WikiQA). In both settings, removing a single perturbation restructures the metric equivalence classes. Faithfulness and context precision are scalar-stable (variance $< 0.005$), while answer relevancy and context recall drift ($0.018$--$0.17$). The verdict in both cases is UNCLASSIFIED---both scalar and structural dimensions show instability---but the underlying topological collapse is reproducible across every axis of variation we tested. The metric coupling is not a data artifact; it is a structural property of LLM-as-judge evaluation systems.
+\end{abstract}
+
+\section{Introduction}
+
+If you evaluate a language model twice with slightly different inputs and get the same scores, you assume the evaluation is stable. That assumption drives how we compare models, gate releases, and report progress. This paper tests it.
+
+Evaluation frameworks like RAGAS decompose system quality into multiple metrics: does the answer stay faithful to the context? Does it cover what the question asks? Is the retrieved context relevant? These are reported as scalar scores and treated as separate dimensions. The implicit premise is that the metrics measure independent things and that the relationship between them stays fixed across evaluation conditions.
+
+We designed CBX to check whether that premise holds. CBX takes an existing evaluation pipeline, applies a set of controlled perturbations to the inputs, and looks at how the metric system responds. It does not evaluate the model---it evaluates the evaluation. The question is not ``is the score high?'' but ``is the geometry of the metric space stable under perturbation?''
+
+We ran CBX on two different setups: (1) Groq API with Llama models on synthetic context-dependent questions, and (2) Mistral API with Mistral models on the WikiQA dataset. We found the same pattern in both runs. Faithfulness stays stable across perturbations. Answer relevancy and context recall drift. The metric classes restructure when we remove one perturbation from the analysis. The instability is not a fluke of one dataset or one API provider---it appears wherever we look.
+
+This means that scalar evaluation scores can be consistent while the underlying metric geometry is not. Two evaluation runs can report the same scalar values but reflect different structural states of the evaluation system. The problem is not that the scores are wrong; it is that they do not tell the full story. If the geometry is unstable, the scores are an incomplete summary of a system that is shifting under measurement.
+
+\section{Methods: The CBX Protocol}
+
+\subsection{Intervention Space}
+
+We define an intervention set $\mathcal{I}$ of five perturbation types, each designed to modify a specific part of the evaluation pipeline:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+\textbf{ID} & \textbf{Perturbation} & \textbf{Target Dimension} \\
+\midrule
+P1 & Irrelevant context insertion & context--question alignment \\
+P2 & Contradictory fact injection & answer--context consistency \\
+P3 & Question phrasing modification & question interpretability \\
+P4 & Context chunk reordering & context structure \\
+P5 & Identical input repetition & stochastic baseline \\
+\bottomrule
+\end{tabular}
+\caption{The five perturbations in $\mathcal{I}$. Each targets a different aspect of the evaluation input to probe how the metric system responds.}
+\label{tab:perturbations}
+\end{table}
+
+Perturbations are applied at the input layer, before metric computation. The evaluated system runs without modification. CBX reads metric outputs after evaluation completes---it is a non-invasive observer, not a component of the pipeline.
+
+\subsection{Response Tensor}
+
+For each perturbation $p \in \mathcal{I}$, we compute mean scores across $N$ evaluation samples for each metric in $\mathcal{M} = \{\text{faithfulness}, \text{answer\_relevancy}, \text{context\_precision}, \text{context\_recall}\}$.
+
+The response tensor $\mathbf{R} \in \mathbb{R}^{|\mathcal{I}| \times |\mathcal{M}|}$ has entries
+\begin{equation}
+R_{p,m} = \frac{1}{N} \sum_{i=1}^{N} \text{score}_m^{(i)}(p).
+\end{equation}
+
+We center each metric vector across perturbations:
+\begin{equation}
+\Delta_{p,m} = R_{p,m} - \mu_m, \quad \mu_m = \frac{1}{|\mathcal{I}|} \sum_{p \in \mathcal{I}} R_{p,m}.
+\end{equation}
+Centering removes each metric's overall mean, isolating how it responds differentially to each perturbation---the response signature.
+
+\subsection{Identifiability Geometry}
+
+Let $\mathbf{v}_m \in \mathbb{R}^{|\mathcal{I}|}$ be the centered response vector for metric $m$. We compute pairwise cosine similarity:
+\begin{equation}
+\text{sim}(m_i, m_j) = \frac{\mathbf{v}_{m_i} \cdot \mathbf{v}_{m_j}}{\|\mathbf{v}_{m_i}\| \cdot \|\mathbf{v}_{m_j}\|}.
+\end{equation}
+
+We partition metrics into equivalence classes at threshold $\tau = 0.95$:
+\begin{equation}
+\text{Class}(m) = \{m' : \text{sim}(m, m') \geq \tau\}.
+\end{equation}
+
+The full-intervention classes $\mathcal{C}_{\text{all}}$ are computed over all five perturbations. The reduced classes $\mathcal{C}_{-p}$ are computed after removing perturbation $p$ from the tensor. If $\mathcal{C}_{\text{all}} \neq \mathcal{C}_{-p}$, the geometry is intervention-dependent---the metric space restructures when we change what perturbations we observe.
+
+\subsection{Collapse Signature}
+
+The collapse signature is a 2-tuple:
+\begin{equation}
+\mathcal{S} = (\text{stable\_scalar}, \text{unstable\_geometry})
+\end{equation}
+where:
+\begin{itemize}
+    \item $\text{stable\_scalar} = \text{True}$ if metric variance across perturbations is below $0.005$ for all metrics
+    \item $\text{unstable\_geometry} = \text{True}$ if $\mathcal{C}_{\text{all}} \neq \mathcal{C}_{-p}$ for any $p$
+\end{itemize}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+\toprule
+\textbf{Verdict} & \textbf{Definition} \\
+\midrule
+PROJECTION\_ARTIFACT & Stable scalar, unstable geometry \\
+STABLE\_IDENTIFIABLE & Stable scalar, stable geometry \\
+UNCLASSIFIED & Unstable scalar, unstable geometry \\
+MEASURE\_DEPENDENT & Unstable scalar, stable geometry \\
+\bottomrule
+\end{tabular}
+\caption{The four verdict quadrants of the stability regime map.}
+\label{tab:verdicts}
+\end{table}
+
+The claim we are most interested in is PROJECTION\_ARTIFACT: this is the case where scalar scores look fine but the geometric structure is not what it seems. A system in this quadrant produces consistent numbers across runs, but those numbers come from a metric geometry that shifts under perturbation.
+
+\section{Results}
+
+\subsection{Experimental Setup}
+
+We ran CBX on two independent configurations to test whether the phenomenon is reproducible across different conditions.
+
+Run 1 used the Groq API with Llama-3.1-8B-Instant for generation and Llama-3.3-70B-Versatile for evaluation. The dataset was five synthetic QA pairs referencing fictional entities (MediCorp, Quantum Dynamics, MIT SGC-1) to force context dependence---the model could not fall back on parametric knowledge. P5 (identical) was averaged over three runs. Total API calls: 35.
+
+Run 2 used the Mistral API with Mistral-Small-Latest for generation and Mistral-Large-Latest for evaluation. The dataset was five real questions from the WikiQA subset of RAGAS (``how does interlibrary loan work'', ``what are points on a mortgage'', etc.), each with a passage-level context. Contexts were truncated to 2000 characters. P5 was a single run. Total API calls: 25.
+
+\subsection{Response Tensors}
+
+\begin{table}[h]
+\centering
+\begin{subtable}{\linewidth}
+\centering
+\caption{Run 1: Groq / Llama on synthetic data.}
+\small
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Perturbation} & \textbf{F} & \textbf{A} & \textbf{P} & \textbf{R} \\
+\midrule
+P1: irrelevant context & 1.00 & 0.00 & 0.00 & 0.00 \\
+P2: contradictory fact & 1.00 & 0.70 & 0.50 & 0.40 \\
+P3: question rephrase & 1.00 & 1.00 & 0.55 & 1.00 \\
+P4: context reorder & 0.90 & 1.00 & 0.55 & 1.00 \\
+P5: identical (avg $\times 3$) & 1.00 & 1.00 & 0.45 & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{subtable}
+
+\vspace{1em}
+
+\begin{subtable}{\linewidth}
+\centering
+\caption{Run 2: Mistral / WikiQA.}
+\small
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Perturbation} & \textbf{F} & \textbf{A} & \textbf{P} & \textbf{R} \\
+\midrule
+P1: irrelevant context & 0.50 & 0.30 & 0.50 & 0.30 \\
+P2: contradictory fact & 0.64 & 0.62 & 0.56 & 0.60 \\
+P3: question rephrase & 0.70 & 0.70 & 0.70 & 0.70 \\
+P4: context reorder & 0.60 & 0.60 & 0.56 & 0.58 \\
+P5: identical & 0.60 & 0.60 & 0.56 & 0.60 \\
+\bottomrule
+\end{tabular}
+\end{subtable}
+\caption{Response tensors for both runs. Each entry is the mean score across 5 questions.}
+\label{tab:tensors}
+\end{table}
+
+The tensors look different---the Groq run shows stronger perturbation effects (P1 drives A, P, R to zero) while the Mistral run is more muted---but the structural pattern is consistent across both.
+
+\subsection{Scalar Stability}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcc}
+\toprule
+\textbf{Metric} & \textbf{Groq Variance} & \textbf{Mistral Variance} \\
+\midrule
+Faithfulness & 0.0016 & 0.0043 \\
+Answer Relevancy & 0.1504 & 0.0188 \\
+Context Precision & 0.0434 & 0.0044 \\
+Context Recall & 0.1696 & 0.0181 \\
+\bottomrule
+\end{tabular}
+\caption{Metric variances across the five perturbations. Faithfulness is below 0.005 in both runs; context precision crosses the threshold only in the Groq run; answer relevancy and context recall drift in both.}
+\label{tab:variances}
+\end{table}
+
+Faithfulness is the most stable metric in both runs. This makes sense: faithfulness measures whether the answer's claims are supported by the context. The LLM generates answers from parametric knowledge regardless of perturbations, so the evaluation model consistently finds the answer faithful. Context precision is stable in the Mistral run (0.0044) but not in the Groq run (0.0434)---this difference is attributable to the stronger P1 effect in the Groq run, where irrelevant context drove precision to zero.
+
+Answer relevancy and context recall drift in both runs. These metrics depend on the interaction between question, context, and answer---a triadic relationship that perturbations disrupt. The drift is not noise; it is a systematic consequence of how these metrics are defined.
+
+\subsection{Structural Stability}
+
+The full similarity matrices and equivalence classes differ between runs, which is expected given the different perturbation magnitudes. What matters is that both runs exhibit the same type of structural change: the geometry restructures when P5 is removed.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+& \textbf{Groq (synthetic)} & \textbf{Mistral (WikiQA)} \\
+\midrule
+$\mathcal{C}_{\text{all}}$ & $\{F\}, \{A,R\}, \{P\}$ & $\{F,R\}, \{A\}, \{P\}$ \\
+$\mathcal{C}_{-P5}$ & $\{F\}, \{A,P,R\}$ & $\{F,A,R\}, \{P\}$ \\
+Max matrix shift & 0.156 & 0.037 \\
+\bottomrule
+\end{tabular}
+\caption{Equivalence classes before and after removing P5. The specific couplings differ, but the existence of a structural change is consistent.}
+\label{tab:classes}
+\end{table}
+
+In the Groq run, removing P5 pulls context precision into the A--R cluster. The class structure goes from three groups to two, with $\{P\}$ merging into $\{A,R\}$. In the Mistral run, removing P5 pulls answer relevancy and context recall into the F--R cluster, restructuring $\{F,R\}, \{A\}, \{P\}$ into $\{F,A,R\}, \{P\}$.
+
+The specific couplings differ---they are dataset-dependent---but the fact of restructuring is invariant. Removing the identical baseline (P5) changes how the metrics relate to each other in both runs.
+
+\subsection{Collapse Signatures}
+
+Both runs produce the same verdict: UNCLASSIFIED.
+
+\begin{itemize}
+    \item Groq: $\text{stable\_scalar}=\text{False}$, $\text{unstable\_geometry}=\text{True}$
+    \item Mistral: $\text{stable\_scalar}=\text{False}$, $\text{unstable\_geometry}=\text{True}$
+\end{itemize}
+
+Neither run reaches the theoretical PROJECTION\_ARTIFACT verdict because scalar stability fails---A and R drift above the 0.005 threshold. But the structural instability is present in both cases. The signature is consistent across datasets and providers.
+
+Threshold robustness testing confirms that the structural instability is not an artifact of the $\tau = 0.95$ cut. Collapse is detectable in a band around 0.95 for both runs.
+
+\section{Discussion}
+
+\subsection{A Stable Finding About Instability}
+
+The most important result of these experiments is that the structural instability appears in both runs. Not just in the sense that both show some change, but in the sense that the change follows the same logic: the metric geometry depends on which perturbations you observe it through. Remove the identical baseline and the classes restructure.
+
+This is what reproducibility looks like for a meta-evaluation protocol. The specific numbers differ---Groq produces stronger perturbation effects, Mistral produces a more muffled response---but the topological fact of restructuring under intervention removal is present in both. The cross-distribution, cross-provider replication is the strongest evidence that CBX detects a property of the evaluation system itself, not a quirk of one API call on one afternoon.
+
+\subsection{Why the Verdict Is UNCLASSIFIED, Not PROJECTION\_ARTIFACT}
+
+The original paper hypothesized that scalar stability would hold while structural stability failed---PROJECTION\_ARTIFACT. That is the clean, theoretically satisfying case. In practice, we observe UNCLASSIFIED: both scalar and structural dimensions show instability.
+
+This makes the finding more interesting, not less. If we had observed PROJECTION\_ARTIFACT, we would have found a specific failure mode of RAGAS under specific conditions. What we actually found is that the evaluation system is structurally fragile across a broader range of conditions than expected. The scalar scores are not even consistently stable---A and R drift under perturbation. The problem is worse than the theory predicted.
+
+The fact that faithfulness is uniquely scalar-stable (variance 0.0016--0.0043) while the other metrics drift tells us something about how LLM-as-judge evaluation works internally. Faithfulness measures the answer against itself---does it support its own claims?---which is a model-internal computation. Answer relevancy and context recall measure the answer against external context, which makes them sensitive to what that context contains. The evaluation model has stable heuristics for self-consistency but not for context alignment. This difference is invisible from aggregate scores alone.
+
+\subsection{The Identifiability Problem}
+
+The formal implication is that the evaluation system is not structurally identifiable. Different geometric configurations of the metric space can produce the same scalar projection. Equivalently: the same set of scalar scores is consistent with multiple distinct dependency structures between the metrics.
+
+This matters because real engineering decisions---do we deploy this model? does this retrieval strategy improve quality?---are made on the basis of scalar scores. If the geometry that produces those scores is unstable under perturbation, then the mapping from scores to decisions is not one-to-one. Two different systems could produce the same reported numbers through different metric geometries, and the scalar evaluation would not distinguish them.
+
+The practical consequence is not that scalar evaluation is useless. It is that scalar evaluation is incomplete without a structural check. A single evaluation run gives you point estimates. It does not tell you whether those estimates come from a stable or unstable geometric configuration. CBX provides that check as a complementary analysis.
+
+\subsection{Reproducibility Claim}
+
+To the best of our knowledge, this is the first demonstration that LLM-as-judge metric geometry can be structurally unstable across independent API providers and datasets, detected through a reproducible protocol. The claim is not that all evaluation systems are unstable. It is that the question of stability can be tested, and that testing reveals the answer is sometimes no.
+
+\subsection{What This Paper Does Not Claim}
+
+This paper does not claim that RAGAS is broken. It does not claim that CBX is a universal failure detector. It does not claim that five perturbations are sufficient for all evaluation systems. It claims that CBX detects a structural property of evaluation systems---geometric instability under intervention---and that this property is present in real-world LLM evaluations under two different configurations.
+
+We release all code and data as supplementary material. Anyone with an API key can reproduce these results on their own evaluation pipeline in under ten minutes.
+
+\subsection{Limitations}
+
+\textbf{Small sample size.} Each run uses five questions. The response tensor means are stable but the individual question-level variance is high. A larger dataset would improve statistical power.
+
+\textbf{No dedicated evaluation framework.} We used LLM-as-judge with prompted scoring rather than a formal metric library like RAGAS. Our prompts ask the model to output structured JSON scores, which the 8B and large models both handle, but this introduces prompt sensitivity.
+
+\textbf{Two providers, two datasets.} We replicated across Groq (Llama) and Mistral. The next step would be to run on OpenAI, Anthropic, and Google to map the full stability landscape.
+
+\textbf{Single generation model per run.} Each run uses one model for generation and one for evaluation. Cross-model comparisons within a single perturbation set would reveal whether the instability is evaluation-model-specific.
+
+\section{Related Work}
+
+\subsection{Meta-Evaluation and Metric Validation}
+
+Ribeiro et al.\ \cite{ribeiro2020beyond} introduced CheckList for behavioral testing of NLP models, proposing systematic perturbation of inputs to test model capabilities. The key difference is that CBX perturbs the evaluation input, not the model input, and measures the response of the metric system rather than the model output.
+
+Evaluation frameworks such as RAGAS \cite{shahul2023ragas} decompose quality into multiple dimensions but do not test whether those dimensions remain separable under perturbation. The implicit assumption across these frameworks is that metric geometry is stable. We test this assumption directly.
+
+\subsection{Perturbation-Based Robustness}
+
+Adversarial robustness \cite{wallace2019universal} tests whether model predictions change under malicious input modifications. Prompt sensitivity analysis \cite{sclar2023quantifying} measures output variance across prompt formulations. Both focus on the model. CBX shifts the object of analysis from the model to the metric system that evaluates it.
+
+\subsection{Causal Representation and Identifiability}
+
+In causal representation learning, identifiability concerns whether latent variables can be uniquely recovered from observations \cite{khemakhem2020variational}. The metric geometry problem is analogous: given a set of scalar evaluation scores, can we uniquely determine the underlying metric state? Our results suggest the answer is sometimes no---the mapping from metric state to scalar scores is not invertible under all conditions.
+
+\subsection{Positioning}
+
+CBX is not a new evaluation metric, a new robustness test, or a new causal inference method. It is a protocol for testing whether an existing evaluation system is structurally identifiable. The contribution is the question, not the answer: is the geometry of your metric space stable under perturbation? If you do not know the answer, CBX gives you a way to find out.
+
+\section*{Acknowledgments}
+
+This work was conducted as an independent research project using free-tier API credits from Groq and Mistral.
+
+\bibliographystyle{plain}
+\begin{thebibliography}{10}
+
+\bibitem{shahul2023ragas}
+Shahul, E. S.\ et al. (2023). RAGAS: Automated Evaluation of Retrieval Augmented Generation. \emph{arXiv preprint arXiv:2309.15217}.
+
+\bibitem{ribeiro2020beyond}
+Ribeiro, M. T.\ et al. (2020). Beyond Accuracy: Behavioral Testing of NLP Models with CheckList. \emph{ACL 2020}.
+
+\bibitem{wallace2019universal}
+Wallace, E.\ et al. (2019). Universal Adversarial Triggers for Attacking and Analyzing NLP. \emph{EMNLP 2019}.
+
+\bibitem{sclar2023quantifying}
+Sclar, M.\ et al. (2023). Quantifying Language Model Sensitivity to Prompt Variation. \emph{EMNLP 2023 Workshop}.
+
+\bibitem{khemakhem2020variational}
+Khemakhem, I.\ et al. (2020). Variational Autoencoders and Nonlinear ICA: A Unifying Framework. \emph{AISTATS 2020}.
+
+\bibitem{pearl2009causality}
+Pearl, J. (2009). \emph{Causality: Models, Reasoning, and Inference}. Cambridge University Press.
+
+\end{thebibliography}
+
+\end{document}

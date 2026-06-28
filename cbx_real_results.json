@@ -1,0 +1,140 @@
+{
+  "response_tensor": [
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      1.0,
+      0.7,
+      0.5,
+      0.4
+    ],
+    [
+      1.0,
+      1.0,
+      0.55,
+      1.0
+    ],
+    [
+      0.9,
+      1.0,
+      0.55,
+      1.0
+    ],
+    [
+      1.0,
+      1.0,
+      0.45,
+      1.0
+    ]
+  ],
+  "perturbations": [
+    "P1_irrelevant_context",
+    "P2_contradictory_fact",
+    "P3_question_rephrase",
+    "P4_context_reorder",
+    "P5_identical"
+  ],
+  "metrics": [
+    "faithfulness",
+    "answer_relevancy",
+    "context_precision",
+    "context_recall"
+  ],
+  "scalar_variances": [
+    0.0015999999999999994,
+    0.1504,
+    0.04340000000000001,
+    0.1696
+  ],
+  "stable_scalar": false,
+  "similarity_matrix_full": [
+    [
+      0.9999999999999998,
+      -0.3352119050341078,
+      -0.33601075251612356,
+      -0.38851434494290565
+    ],
+    [
+      -0.3352119050341078,
+      1.0,
+      0.9481127496545211,
+      0.956723655267903
+    ],
+    [
+      -0.33601075251612356,
+      0.9481127496545211,
+      1.0,
+      0.8298931978052951
+    ],
+    [
+      -0.38851434494290565,
+      0.956723655267903,
+      0.8298931978052951,
+      1.0
+    ]
+  ],
+  "similarity_matrix_reduced": [
+    [
+      0.9999999999999999,
+      -0.4593324146694227,
+      -0.3735436838188142,
+      -0.5443310539518172
+    ],
+    [
+      -0.4593324146694227,
+      1.0,
+      0.976690265246349,
+      0.952033109297414
+    ],
+    [
+      -0.3735436838188142,
+      0.976690265246349,
+      1.0,
+      0.864158565218093
+    ],
+    [
+      -0.5443310539518172,
+      0.952033109297414,
+      0.864158565218093,
+      0.9999999999999997
+    ]
+  ],
+  "classes_full": [
+    [
+      "faithfulness"
+    ],
+    [
+      "answer_relevancy",
+      "context_recall"
+    ],
+    [
+      "context_precision"
+    ]
+  ],
+  "classes_reduced": [
+    [
+      "faithfulness"
+    ],
+    [
+      "answer_relevancy",
+      "context_precision",
+      "context_recall"
+    ]
+  ],
+  "max_matrix_shift": 0.1558167090089116,
+  "verdict": "UNCLASSIFIED",
+  "model_gen": "llama-3.1-8b-instant",
+  "model_eval": "llama-3.3-70b-versatile",
+  "n_questions": 5,
+  "threshold_robustness": {
+    "robust_range": [
+      0.9500000000000002,
+      0.9700000000000002
+    ],
+    "is_robust": false
+  }
+}

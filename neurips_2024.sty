@@ -1,0 +1,121 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{neurips_2024}[2024/07/01 NeurIPS 2024 style file]
+
+\RequirePackage{ifthen}
+\RequirePackage{times}
+\RequirePackage{fullpage}
+\RequirePackage{hyperref}
+\RequirePackage[numbers,sort&compress]{natbib}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue,
+}
+
+\setlength{\paperwidth}{8.5in}
+\setlength{\paperheight}{11in}
+\setlength{\textwidth}{5.5in}
+\setlength{\textheight}{9.0in}
+\setlength{\topmargin}{0.0in}
+\setlength{\headheight}{0.0in}
+\setlength{\headsep}{0.0in}
+\setlength{\oddsidemargin}{0.0in}
+\setlength{\evensidemargin}{0.0in}
+\setlength{\footskip}{0.25in}
+\setlength{\columnsep}{0.25in}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0pt}
+
+\renewcommand{\normalsize}{\fontsize{10pt}{12pt}\selectfont}
+\renewcommand{\small}{\fontsize{9pt}{10pt}\selectfont}
+\renewcommand{\footnotesize}{\fontsize{8pt}{9pt}\selectfont}
+\renewcommand{\large}{\fontsize{12pt}{14pt}\selectfont}
+\renewcommand{\Large}{\fontsize{14pt}{16pt}\selectfont}
+\renewcommand{\LARGE}{\fontsize{16pt}{18pt}\selectfont}
+\renewcommand{\huge}{\fontsize{18pt}{20pt}\selectfont}
+\renewcommand{\Huge}{\fontsize{20pt}{22pt}\selectfont}
+
+\newcommand{\@titlefont}{\fontsize{18pt}{22pt}\selectfont\bfseries}
+\newcommand{\@authorfont}{\fontsize{10pt}{12pt}\selectfont}
+\newcommand{\@sectionfont}{\fontsize{10pt}{12pt}\selectfont\bfseries}
+\newcommand{\@subsectionfont}{\fontsize{10pt}{12pt}\selectfont\bfseries}
+\newcommand{\@subsubsectionfont}{\fontsize{10pt}{12pt}\selectfont\bfseries\itshape}
+
+\renewcommand\title[1]{\gdef\@title{#1}}
+\renewcommand\author[1]{\gdef\@author{#1}}
+
+\renewcommand{\maketitle}{%
+  \twocolumn[%
+    \begin{center}
+      \vspace*{-0.5in}
+      {\@titlefont\@title\par}
+      \vspace{0.3em}
+      {\@authorfont\@author\par}
+      \vspace{0.5em}
+    \end{center}
+  ]%
+  \thispagestyle{empty}
+}
+
+\renewenvironment{abstract}{%
+  \begin{center}
+    \textbf{Abstract}\par
+    \begin{minipage}{0.95\textwidth}
+      \small
+}{%
+    \end{minipage}
+  \end{center}
+  \par\vspace{0.5em}
+}
+
+\renewcommand{\section}{\@startsection{section}{1}{0pt}{-1.5ex plus -0.5ex}{0.5ex}{\@sectionfont}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{0pt}{-1.0ex plus -0.3ex}{0.3ex}{\@subsectionfont}}
+\renewcommand{\subsubsection}{\@startsection{subsubsection}{3}{0pt}{-0.8ex plus -0.2ex}{0.2ex}{\@subsubsectionfont}}
+
+\renewcommand{\@biblabel}[1]{#1.}
+\renewenvironment{thebibliography}[1]{%
+  \section*{References}
+  \small
+  \list{\@biblabel{\arabic{enumiv}}}{%
+    \settowidth\labelwidth{\@biblabel{#1}}%
+    \leftmargin\labelwidth
+    \advance\leftmargin\labelsep
+    \usecounter{enumiv}%
+    \let\p@enumiv\@empty
+    \def\theenumiv{\arabic{enumiv}}%
+  }%
+  \sloppy
+  \clubpenalty4000
+  \@clubpenalty\clubpenalty
+  \widowpenalty4000%
+}{%
+  \def\@noitemerr{\@latex@warning{Empty `thebibliography' environment}}%
+  \endlist
+}
+
+\renewcommand{\refname}{References}
+\renewcommand{\figurename}{Figure}
+\renewcommand{\tablename}{Table}
+\setlength{\floatsep}{0.5em}
+\setlength{\textfloatsep}{1.0em}
+\setlength{\intextsep}{0.5em}
+
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{\small\textbf{#1.} #2}%
+  \ifdim \wd\@tempboxa >\hsize
+    \small\textbf{#1.} #2\par
+  \else
+    \global\@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip
+}
+
+\setlength{\abovecaptionskip}{0.25em}
+\setlength{\belowcaptionskip}{0.25em}
+
+\pagestyle{plain}
+\pagenumbering{arabic}
